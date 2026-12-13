@@ -17,6 +17,23 @@
 
   <ItemGroup>
     <PackageReference Include="MySql.Data" Version="9.7.0" />
+    <!-- Práctica 4 · interfaz natural por voz (reconocimiento y síntesis de Windows) -->
+    <PackageReference Include="System.Speech" Version="10.0.0" />
+    <!-- Práctica 4 · gestos: navegador Edge incrustado para ejecutar MediaPipe -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3179.45" />
+  </ItemGroup>
+
+  <!-- Páginas web de las interfaces naturales (se copian junto al .exe):
+       Gestos (MediaPipe), RA (A-Frame + AR.js + marcador Hiro) y las carátulas que usa la RA -->
+  <ItemGroup>
+    <Content Include="Gestos\gestos.html" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="RA\*.*" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Imagenes\*.jpg;Imagenes\*.jpeg;Imagenes\*.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Práctica 4 · biblioteca de controles con TarjetaJuego -->
+  <ItemGroup>
+    <ProjectReference Include="..\Catalogo.Componentes\Catalogo.Componentes.csproj" />
   </ItemGroup>
 
 </Project>

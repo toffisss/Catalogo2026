@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Gestos · Catálogo</title>
+<!--
+  Práctica 4 · Interfaz natural por gestos.
+  Se ejecuta dentro del control WebView2 de la aplicación WPF.
+  MediaPipe Gesture Recognizer detecta la mano en la webcam y clasifica el gesto
+  (Open_Palm, Closed_Fist, Pointing_Up, Thumb_Up, Thumb_Down, Victory, ILoveYou).
+  Cuando un gesto se mantiene estable se envía a C# con chrome.webview.postMessage.
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: "Segoe UI", sans-serif; }
+  #escena { position: relative; width: 100%; height: 100%; }
+  video, canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+  #etiqueta { position: absolute; left: 8px; bottom: 8px; padding: 4px 10px; border-radius: 14px;
+              background: rgba(0,0,0,.65); color: #fff; font-size: 14px; }
+  #barra { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: #1A9FFF; transition: width .08s linear; }
+  #aviso { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+           text-align: center; padding: 16px; color: #ddd; font-size: 13px; }
+</style>
+</head>
+<body>
+<div id="escena">
+  <video id="video" autoplay playsinline muted></video>
+  <canvas id="lienzo"></canvas>
+  <div id="aviso">Cargando el modelo de gestos…</div>
+  <div id="etiqueta" hidden></div>
+  <div id="barra"></div>
+</div>
+
+<script type="module">
+  // Versión fijada para que no cambie sola
+  const VERSION = "0.10.14";
+  const CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}`;
+  const MODELO = "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task";
+
+  const EMOJI = { Open_Palm: "✋", Closed_Fist: "✊", Pointing_Up: "☝", Thumb_Up: "👍",
+                  Thumb_Down: "👎", Victory: "✌", ILoveYou: "🤟" };
+
+  // Un gesto se "dispara" si se mantiene FRAMES_ESTABLES fotogramas seguidos con
+  // confianza >= CONFIANZA. Después hay una pausa para no repetir la acción.
+  const CONFIANZA = 0.6, FRAMES_ESTABLES = 10, PAUSA_MS = 1200;
+
+  const video = document.getElementById("video");
+  const lienzo = document.getElementById("lienzo");
+  const ctx = lienzo.getContext("2d");
+  const aviso = document.getElementById("aviso");
+  const etiqueta = document.getElementById("etiqueta");
+  const barra = document.getElementById("barra");
+
+  // Envío a C# (si se abre en un navegador normal, solo se escribe en consola)
+  function enviar(obj) {
+    if (window.chrome?.webview) window.chrome.webview.postMessage(JSON.stringify(obj));
+    else console.log(obj);
+  }
+
+  function mostrarAviso(texto) { aviso.textContent = texto; aviso.hidden = false; }
+
+  let reconocedor, utils, candidato = null, cuenta = 0, bloqueadoHasta = 0, ultimoTiempo = -1;
+
+  async function iniciar() {
+    try {
+      const vision = await import(`${CDN}/vision_bundle.mjs`);
+      const fileset = await vision.FilesetResolver.forVisionTasks(`${CDN}/wasm`);
+      reconocedor = await vision.GestureRecognizer.createFromOptions(fileset, {
+        baseOptions: { modelAssetPath: MODELO, delegate: "GPU" },
+        runningMode: "VIDEO",
+        numHands: 1
+      });
+      utils = new vision.DrawingUtils(ctx);
+      enviar({ tipo: "estado", texto: "Modelo cargado. Pidiendo la cámara…" });
+    } catch (e) {
+      mostrarAviso("No se ha podido cargar MediaPipe. ¿Hay conexión a Internet?");
+      enviar({ tipo: "error", texto: "No se ha podido cargar MediaPipe (se necesita Internet la primera vez)." });
+      return;
+    }
+
+    try {
+      const flujo = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+      video.srcObject = flujo;
+      await video.play();
+      aviso.hidden = true;
+      enviar({ tipo: "estado", texto: "Cámara lista. Haz un gesto con una mano." });
+      requestAnimationFrame(bucle);
+    } catch (e) {
+      mostrarAviso("No hay cámara o se ha denegado el permiso.");
+      enviar({ tipo: "error", texto: "No hay cámara o se ha denegado el permiso." });
+    }
+  }
+
+  function bucle() {
+    if (video.currentTime !== ultimoTiempo) {
+      ultimoTiempo = video.currentTime;
+      lienzo.width = video.videoWidth; lienzo.height = video.videoHeight;
+      const r = reconocedor.recognizeForVideo(video, performance.now());
+      ctx.clearRect(0, 0, lienzo.width, lienzo.height);
+
+      // Dibuja el esqueleto de la mano
+      for (const mano of r.landmarks ?? []) {
+        utils.drawConnectors(mano, GestureRecognizerConnections(), { color: "#1A9FFF", lineWidth: 3 });
+        utils.drawLandmarks(mano, { color: "#FFFFFF", lineWidth: 1, radius: 3 });
+      }
+
+      const mejor = r.gestures?.[0]?.[0];
+      procesar(mejor && mejor.categoryName !== "None" && mejor.score >= CONFIANZA ? mejor : null);
+    }
+    requestAnimationFrame(bucle);
+  }
+
+  // Conexiones de la mano (21 puntos) sin depender de constantes internas de la librería
+  function GestureRecognizerConnections() {
+    return [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
+            [9,13],[13,14],[14,15],[15,16],[13,17],[0,17],[17,18],[18,19],[19,20]]
+           .map(([start, end]) => ({ start, end }));
+  }
+
+  function procesar(gesto) {
+    const ahora = performance.now();
+    if (!gesto) { candidato = null; cuenta = 0; etiqueta.hidden = true; barra.style.width = "0"; return; }
+
+    etiqueta.hidden = false;
+    etiqueta.textContent = `${EMOJI[gesto.categoryName] ?? ""} ${gesto.categoryName} ${(gesto.score * 100).toFixed(0)} %`;
+
+    if (ahora < bloqueadoHasta) { barra.style.width = "0"; return; }
+
+    if (gesto.categoryName === candidato) cuenta++;
+    else { candidato = gesto.categoryName; cuenta = 1; }
+    barra.style.width = `${Math.min(100, cuenta / FRAMES_ESTABLES * 100)}%`;
+
+    if (cuenta >= FRAMES_ESTABLES) {
+      enviar({ tipo: "gesto", gesto: candidato, confianza: gesto.score });
+      bloqueadoHasta = ahora + PAUSA_MS;
+      cuenta = 0;
+      barra.style.width = "0";
+    }
+  }
+
+  iniciar();
+</script>
+</body>
+</html>

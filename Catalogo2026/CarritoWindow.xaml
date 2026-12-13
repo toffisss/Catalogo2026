@@ -1,0 +1,117 @@
+<Window x:Class="Catalogo2026.CarritoWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Carrito" Height="560" Width="720" MinHeight="420" MinWidth="560"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+
+    <Window.Resources>
+        <!-- Colores por defecto (tema oscuro). Al abrirla, la Home le copia
+             los del tema activo para que las dos ventanas se vean iguales. -->
+        <SolidColorBrush x:Key="FondoBrush"      Color="#171A21"/>
+        <SolidColorBrush x:Key="PanelBrush"      Color="#1B2838"/>
+        <SolidColorBrush x:Key="TarjetaBrush"    Color="#22344A"/>
+        <SolidColorBrush x:Key="TextoBrush"      Color="#E6EDF3"/>
+        <SolidColorBrush x:Key="TextoSuaveBrush" Color="#8F98A0"/>
+        <SolidColorBrush x:Key="BordeBrush"      Color="#2A3F5A"/>
+        <SolidColorBrush x:Key="AcentoBrush"     Color="#1A9FFF"/>
+        <SolidColorBrush x:Key="HoverBrush"      Color="#2A475E"/>
+
+        <Style x:Key="Boton" TargetType="Button">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="{DynamicResource AcentoBrush}"/>
+            <Setter Property="Padding" Value="14,7"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="5"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.85"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="BotonSecundario" TargetType="Button" BasedOn="{StaticResource Boton}">
+            <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextoBrush}"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Background="{DynamicResource FondoBrush}" TextElement.Foreground="{DynamicResource TextoBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Cabecera -->
+        <Border Background="{DynamicResource PanelBrush}" Padding="20,14"
+                BorderBrush="{DynamicResource BordeBrush}" BorderThickness="0,0,0,1">
+            <StackPanel>
+                <TextBlock Text="🛒 Tu carrito" FontSize="22" FontWeight="Bold"/>
+                <TextBlock x:Name="txtResumen" Margin="0,4,0,0" Foreground="{DynamicResource TextoSuaveBrush}"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Líneas del carrito -->
+        <Grid Grid.Row="1" Margin="20,14,20,6">
+            <TextBlock x:Name="txtVacio" Visibility="Collapsed" TextWrapping="Wrap" FontSize="15"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                       Foreground="{DynamicResource TextoSuaveBrush}"
+                       Text="El carrito está vacío.&#x0a;Añade juegos desde la Tienda con el botón o diciendo «añadir …»."/>
+
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ItemsControl x:Name="icLineas">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{DynamicResource TarjetaBrush}" CornerRadius="8" Padding="10" Margin="0,0,0,10">
+                                <DockPanel>
+                                    <Border Width="64" Height="64" CornerRadius="6" ClipToBounds="True" Background="#34495E">
+                                        <Image Source="{Binding Juego.Caratula}" Stretch="UniformToFill"/>
+                                    </Border>
+                                    <Button DockPanel.Dock="Right" Content="Quitar" Tag="{Binding}" Click="Quitar_Click"
+                                            Style="{StaticResource BotonSecundario}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding PrecioTexto}" FontSize="16" FontWeight="Bold"
+                                               VerticalAlignment="Center" Foreground="{DynamicResource AcentoBrush}"/>
+                                    <StackPanel Margin="12,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Titulo}" FontWeight="SemiBold" FontSize="15"/>
+                                        <TextBlock Foreground="{DynamicResource TextoSuaveBrush}" FontSize="12">
+                                            <Run Text="{Binding Plataforma, Mode=OneWay}"/> · <Run Text="{Binding FechaTexto, Mode=OneWay}"/>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- Pie: total y acciones -->
+        <Border Grid.Row="2" Background="{DynamicResource PanelBrush}" Padding="20,12"
+                BorderBrush="{DynamicResource BordeBrush}" BorderThickness="0,1,0,0">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                    <TextBlock Text="TOTAL" FontSize="11" Foreground="{DynamicResource TextoSuaveBrush}"/>
+                    <TextBlock x:Name="txtTotal" Text="0,00 €" FontSize="22" FontWeight="Bold"/>
+                </StackPanel>
+                <Button x:Name="btnFinalizar" DockPanel.Dock="Right" Content="Finalizar compra"
+                        Style="{StaticResource Boton}" Click="Finalizar_Click" Margin="10,0,0,0"/>
+                <Button DockPanel.Dock="Right" Content="Seguir comprando" IsCancel="True"
+                        Style="{StaticResource BotonSecundario}" Click="Cerrar_Click" Margin="10,0,0,0"/>
+                <Button x:Name="btnVaciar" DockPanel.Dock="Right" Content="Vaciar carrito"
+                        Style="{StaticResource BotonSecundario}" Click="Vaciar_Click"/>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

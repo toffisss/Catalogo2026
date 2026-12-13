@@ -1,3 +1,5 @@
 <Solution>
+  <!-- La aplicación va primero: Visual Studio la toma como proyecto de inicio -->
   <Project Path="Catalogo2026/Catalogo2026.csproj" />
+  <Project Path="Catalogo.Componentes/Catalogo.Componentes.csproj" />
 </Solution>

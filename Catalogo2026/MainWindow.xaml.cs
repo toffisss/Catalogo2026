@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
@@ -13,6 +13,14 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.ComponentModel;
+using System.Windows.Data;
+using System.Windows.Input;
+using Catalogo.Componentes;
+using Catalogo2026.Datos;
+using Catalogo2026.Modelos;
+using Catalogo2026.Voz;
+using MySql.Data.MySqlClient;
 
 namespace Catalogo2026
 {
@@ -20,6 +28,13 @@ namespace Catalogo2026
     {
         private readonly string usuario;
         private int articulosCarrito = 0;
+
+        // Práctica 4: tienda desde MySQL, carrito por usuario e interfaz por voz
+        private int usuarioId = -1;
+        private readonly ObservableCollection<JuegoCatalogo> catalogo = new ObservableCollection<JuegoCatalogo>();
+        private ICollectionView? vistaCatalogo;
+        private InterpreteComandos interprete = new InterpreteComandos(Array.Empty<JuegoCatalogo>());
+        private AsistenteVoz? voz;
 
         private readonly List<Juego> misJuegos = new List<Juego>();
         private readonly ObservableCollection<Publicacion> publicaciones = new ObservableCollection<Publicacion>();
@@ -74,7 +89,13 @@ namespace Catalogo2026
             txtEstado.Text = $"Bienvenido, {usuario}.";
 
             IniciarCarrusel();
-            Closed += (s, e) => temporizadorCarrusel.Stop();   // al cerrar la ventana, se para
+            CargarTienda();
+            Closed += (s, e) =>
+            {
+                temporizadorCarrusel.Stop();   // al cerrar la ventana, se para
+                voz?.Dispose();                // y se suelta el micrófono
+                webGestos?.Dispose();          // y la cámara
+            };
         }
 
         // ================= CARRUSEL =================
@@ -205,17 +226,9 @@ namespace Catalogo2026
             icMisJuegos.ItemsSource = misJuegos;
             txtResumenBiblioteca.Text = $"Tienes {misJuegos.Count} juegos en tu biblioteca.";
 
-            icTienda.ItemsSource = new List<Juego>
-            {
-                new Juego("Hades II", "Roguelike", "29,50 €", "#922B21", "Añadir"),
-                new Juego("Elden Ring", "Rol · Acción", "59,99 €", "#7D6608", "Añadir"),
-                new Juego("Baldur's Gate 3", "Rol", "59,99 €", "#4A235A", "Añadir"),
-                new Juego("Cyberpunk 2077", "Rol · Acción", "59,99 €", "#B7950B", "Añadir"),
-                new Juego("It Takes Two", "Cooperativo", "39,99 €", "#1F618D", "Añadir"),
-                new Juego("Hollow Knight: Silksong", "Metroidvania", "19,50 €", "#5D6D7E", "Añadir")
-            };
+            // La Tienda ya no usa datos de ejemplo: se carga de MySQL en CargarTienda()
 
-            publicaciones.Add(new Publicacion("profesor", "Recordad: la Práctica 3 se entrega el domingo 22 a las 23:59.", "hace 1 h"));
+            publicaciones.Add(new Publicacion("profesor", "Recordad: la Práctica 4 se entrega el domingo 13 a las 23:59.", "hace 1 h"));
             publicaciones.Add(new Publicacion("alumno", "¿Alguien para una partida de Rocket League esta noche?", "hace 3 h"));
             publicaciones.Add(new Publicacion("admin", "Este fin de semana hay torneo de la comunidad. ¡Apuntaos!", "ayer"));
             icPublicaciones.ItemsSource = publicaciones;
@@ -231,13 +244,365 @@ namespace Catalogo2026
             txtStatHoras.Text = misJuegos.Sum(j => int.Parse(j.Horas.Split(' ')[0])).ToString();
         }
 
+        // ================= TIENDA (Práctica 4) =================
+
+        /// <summary>
+        /// Carga los juegos de la tabla Juegos y marca los que ya están en el carrito
+        /// del usuario. Si MySQL no responde, la Home sigue funcionando y se avisa.
+        /// </summary>
+        private void CargarTienda()
+        {
+            try
+            {
+                usuarioId = UsuarioRepositorio.ObtenerId(usuario);
+                var juegos = JuegoRepositorio.ObtenerTodos();
+                var enCarrito = usuarioId > 0 ? CarritoRepositorio.ObtenerIds(usuarioId) : new HashSet<int>();
+
+                catalogo.Clear();
+                foreach (var juego in juegos)
+                {
+                    juego.EnCarrito = enCarrito.Contains(juego.Id);
+                    catalogo.Add(juego);
+                }
+
+                icTienda.ItemsSource = catalogo;
+                vistaCatalogo = CollectionViewSource.GetDefaultView(catalogo);
+                interprete = new InterpreteComandos(catalogo);
+                txtTiendaAviso.Visibility = Visibility.Collapsed;
+                ActualizarContadorCarrito();
+            }
+            catch (MySqlException)
+            {
+                txtTiendaAviso.Text = "No se puede conectar con la base de datos: la Tienda y el carrito no están disponibles. " +
+                                      "Compruebe que MySQL está en marcha y que se ha ejecutado BaseDatos/database.sql.";
+                txtTiendaAviso.Visibility = Visibility.Visible;
+            }
+        }
+
+        private void ActualizarContadorCarrito()
+        {
+            articulosCarrito = catalogo.Count(j => j.EnCarrito);
+            decimal total = catalogo.Where(j => j.EnCarrito).Sum(j => j.Precio);
+            txtCarrito.Text = $"🛒 {articulosCarrito} · {total:0.00} €";
+        }
+
+        // Vuelve a leer qué juegos hay en el carrito (p. ej. tras cerrar la ventana del carrito)
+        private void SincronizarCarrito()
+        {
+            try
+            {
+                var ids = CarritoRepositorio.ObtenerIds(usuarioId);
+                foreach (var juego in catalogo)
+                    juego.EnCarrito = ids.Contains(juego.Id);
+                ActualizarContadorCarrito();
+            }
+            catch (MySqlException)
+            {
+                txtEstado.Text = "No se puede conectar con la base de datos.";
+            }
+        }
+
+        // Evento enrutado del componente: llega aquí desde CUALQUIER TarjetaJuego
+        private void Tarjeta_AgregadoAlCarrito(object sender, CarritoEventArgs e)
+        {
+            var juego = catalogo.FirstOrDefault(j => j.Id == e.JuegoId);
+            if (juego != null) AgregarAlCarrito(juego);
+        }
+
+        /// <summary>Inserta en la tabla Carrito y devuelve el mensaje para el usuario.</summary>
+        private string AgregarAlCarrito(JuegoCatalogo juego)
+        {
+            string mensaje;
+            if (usuarioId <= 0)
+            {
+                mensaje = "Inicia sesión con un usuario registrado para usar el carrito.";
+            }
+            else
+            {
+                try
+                {
+                    if (CarritoRepositorio.Agregar(usuarioId, juego.Id))
+                        mensaje = $"«{juego.Titulo}» añadido al carrito.";
+                    else
+                        mensaje = $"«{juego.Titulo}» ya estaba en el carrito.";
+                    juego.EnCarrito = true;
+                    ActualizarContadorCarrito();
+                }
+                catch (MySqlException)
+                {
+                    mensaje = "No se puede conectar con la base de datos. El juego no se ha añadido.";
+                }
+            }
+            txtEstado.Text = mensaje;
+            return mensaje;
+        }
+
+        private void Tarjeta_VerDetalle(object sender, CarritoEventArgs e)
+        {
+            var juego = catalogo.FirstOrDefault(j => j.Id == e.JuegoId);
+            if (juego == null) return;
+            string precio = juego.Precio == 0 ? "Gratis" : $"{juego.Precio:0.00} €";
+            string estado = juego.EnCarrito ? "\n\n✓ Está en tu carrito." : "";
+            MessageBox.Show(this, $"{juego.Titulo}\n\nPlataforma: {juego.Plataforma}\nGénero: {juego.Genero}\nPrecio: {precio}\n\n{juego.Descripcion}{estado}",
+                            "Ficha del juego", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+
+        private void AbrirCarrito_Click(object sender, RoutedEventArgs e) => AbrirCarrito();
+
+        private void AbrirCarrito()
+        {
+            if (usuarioId <= 0)
+            {
+                txtEstado.Text = "El carrito necesita conexión con la base de datos y un usuario registrado.";
+                return;
+            }
+
+            var ventana = new CarritoWindow(usuarioId, usuario) { Owner = this };
+            // La ventana del carrito usa los mismos colores que el tema activo
+            foreach (string clave in new[] { "FondoBrush", "PanelBrush", "TarjetaBrush", "TextoBrush",
+                                             "TextoSuaveBrush", "BordeBrush", "AcentoBrush", "HoverBrush" })
+                ventana.Resources[clave] = Resources[clave];
+
+            carritoAbierto = true;          // los gestos se ignoran mientras está abierta
+            ventana.ShowDialog();
+            carritoAbierto = false;
+            if (ventana.HayCambios) SincronizarCarrito();
+        }
+
+        // ================= INTERFAZ NATURAL: VOZ (Práctica 4 · UD2) =================
+
+        private void BtnMicro_Click(object sender, RoutedEventArgs e)
+        {
+            // Se crea la primera vez que se pulsa (así la app no pide el micrófono al arrancar)
+            voz ??= CrearAsistenteVoz();
+
+            if (!voz.Disponible)
+            {
+                txtVozEstado.Text = "⚠ " + voz.Estado;
+                return;
+            }
+
+            if (voz.Escuchando)
+            {
+                voz.Desactivar();
+                btnMicro.Content = "🎤 Activar voz";
+                txtVozEstado.Text = "Voz desactivada.";
+            }
+            else
+            {
+                voz.Activar();
+                btnMicro.Content = "⏹ Desactivar voz";
+                txtVozEstado.Text = "🎤 Escuchando… " + voz.Estado + " Prueba: «buscar celeste», «añadir hades dos», «ver carrito».";
+                voz.Hablar("Te escucho");
+            }
+        }
+
+        private AsistenteVoz CrearAsistenteVoz()
+        {
+            var asistente = new AsistenteVoz();
+            asistente.FraseReconocida += (frase, confianza) =>
+                Dispatcher.BeginInvoke(() => EjecutarOrden(frase, porVoz: true, confianza));
+            asistente.FraseRechazada += frase =>
+                Dispatcher.BeginInvoke(() => InteraccionNoReconocida(frase));
+            asistente.Iniciar(interprete.FrasesGramatica());
+            return asistente;
+        }
+
+        // Lo que no encaja con ninguna orden: se avisa y no se hace nada más
+        private void InteraccionNoReconocida(string frase)
+        {
+            string oido = string.IsNullOrWhiteSpace(frase) ? "" : $" («{frase}»)";
+            txtVozEstado.Text = $"⚠ Interacción no reconocida{oido}. Di «ayuda» para ver las órdenes.";
+            txtEstado.Text = "Interacción no reconocida.";
+            voz?.Hablar("Interacción no reconocida");
+        }
+
+        // Prueba de la voz sin micrófono: la orden escrita se convierte en audio
+        // y ese audio pasa por el mismo reconocedor que el micrófono
+        private async void DecirOrden_Click(object sender, RoutedEventArgs e)
+        {
+            string frase = txtOrden.Text.Trim();
+            if (frase.Length == 0)
+            {
+                txtVozEstado.Text = "Escribe primero la orden que quieres decir (por ejemplo «buscar celeste»).";
+                return;
+            }
+
+            voz ??= CrearAsistenteVoz();
+            if (!voz.HayReconocedor)
+            {
+                txtVozEstado.Text = "⚠ " + voz.Estado;
+                return;
+            }
+
+            txtVozEstado.Text = $"🔊 Diciendo «{frase}» y reconociendo el audio…";
+            btnDecir.IsEnabled = false;
+            try
+            {
+                await Task.Run(() => voz.ProbarConAudio(frase));   // no bloquea la ventana
+            }
+            catch (Exception ex)
+            {
+                txtVozEstado.Text = "⚠ No se ha podido hacer la prueba de voz: " + ex.Message;
+            }
+            finally
+            {
+                btnDecir.IsEnabled = true;
+            }
+        }
+
+        private void EjecutarOrden_Click(object sender, RoutedEventArgs e) => EjecutarOrdenEscrita();
+
+        private void TxtOrden_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter) EjecutarOrdenEscrita();
+        }
+
+        private void EjecutarOrdenEscrita()
+        {
+            string texto = txtOrden.Text.Trim();
+            if (texto.Length == 0)
+            {
+                MostrarTodosLosJuegos();
+                txtVozEstado.Text = "Mostrando todos los juegos.";
+                return;
+            }
+            EjecutarOrden(texto, porVoz: false);
+        }
+
+        /// <summary>
+        /// Punto único para las órdenes, vengan del micrófono o del teclado.
+        /// </summary>
+        private void EjecutarOrden(string frase, bool porVoz, float confianza = 1f)
+        {
+            Comando comando = interprete.Interpretar(frase);
+            string respuesta;
+
+            switch (comando.Tipo)
+            {
+                case TipoComando.Buscar:
+                    respuesta = Buscar(comando);
+                    break;
+
+                case TipoComando.Agregar when comando.Juego != null:
+                    respuesta = AgregarPorOrden(comando.Juego);
+                    break;
+
+                case TipoComando.VerCarrito:
+                    respuesta = "Abriendo el carrito.";
+                    Responder(frase, respuesta, porVoz, confianza);
+                    AbrirCarrito();
+                    return;
+
+                case TipoComando.MostrarTodo:
+                    MostrarTodosLosJuegos();
+                    respuesta = $"Mostrando los {catalogo.Count} juegos.";
+                    break;
+
+                case TipoComando.Ayuda:
+                    respuesta = "Puedes decir: buscar y un juego, añadir y un juego, ver carrito o mostrar todo.";
+                    break;
+
+                default:
+                    if (porVoz)
+                    {
+                        InteraccionNoReconocida(frase);
+                        return;
+                    }
+                    // Texto escrito que no es una orden: se usa como búsqueda libre (título, género o plataforma)
+                    respuesta = Buscar(new Comando(TipoComando.Buscar, null, comando.Busqueda));
+                    break;
+            }
+
+            Responder(frase, respuesta, porVoz, confianza);
+        }
+
+        private void Responder(string frase, string respuesta, bool porVoz, float confianza)
+        {
+            string origen = porVoz ? $"🎤 «{frase}» ({confianza:P0})" : $"⌨ «{frase}»";
+            txtVozEstado.Text = $"{origen} → {respuesta}";
+            if (porVoz || voz?.Escuchando == true) voz?.Hablar(respuesta);
+        }
+
+        private string Buscar(Comando comando)
+        {
+            MostrarSeccion("Tienda");
+            if (vistaCatalogo == null) return "La tienda no está disponible.";
+
+            if (comando.Juego != null)
+            {
+                int id = comando.Juego.Id;
+                vistaCatalogo.Filter = o => ((JuegoCatalogo)o).Id == id;
+                return $"Aquí tienes {comando.Juego.Titulo}.";
+            }
+
+            string consulta = InterpreteComandos.Normalizar(comando.Busqueda);
+            vistaCatalogo.Filter = o =>
+            {
+                var j = (JuegoCatalogo)o;
+                return InterpreteComandos.Normalizar($"{j.Titulo} {j.Genero} {j.Plataforma}").Contains(consulta);
+            };
+            int encontrados = catalogo.Count(j => vistaCatalogo.Filter(j));
+            return encontrados switch
+            {
+                0 => $"No hay juegos que coincidan con «{comando.Busqueda}».",
+                1 => "He encontrado un juego.",
+                _ => $"He encontrado {encontrados} juegos."
+            };
+        }
+
+        private void MostrarTodosLosJuegos()
+        {
+            if (vistaCatalogo != null) vistaCatalogo.Filter = null;
+            txtOrden.Clear();
+        }
+
+        /// <summary>
+        /// Añadir por orden (voz o texto): se localiza la TarjetaJuego en pantalla y se
+        /// le pide que lance su evento, de modo que el flujo es idéntico al del botón.
+        /// </summary>
+        private string AgregarPorOrden(JuegoCatalogo juego)
+        {
+            MostrarSeccion("Tienda");
+            if (juego.EnCarrito) return $"{juego.Titulo} ya está en tu carrito.";
+
+            // Si el juego está oculto por una búsqueda, se enseña solo ese
+            if (vistaCatalogo != null && vistaCatalogo.Filter != null && !vistaCatalogo.Filter(juego))
+                vistaCatalogo.Filter = o => ((JuegoCatalogo)o).Id == juego.Id;
+
+            var tarjeta = BuscarTarjeta(juego);
+            if (tarjeta != null)
+            {
+                tarjeta.BringIntoView();
+                tarjeta.SolicitarAgregar();          // -> Tarjeta_AgregadoAlCarrito -> AgregarAlCarrito
+                return txtEstado.Text;
+            }
+            return AgregarAlCarrito(juego);          // plan B: sin tarjeta visible
+        }
+
+        // Devuelve el componente que pinta un juego dentro del ItemsControl
+        private TarjetaJuego? BuscarTarjeta(JuegoCatalogo juego)
+        {
+            icTienda.UpdateLayout();
+            if (icTienda.ItemContainerGenerator.ContainerFromItem(juego) is ContentPresenter contenedor)
+            {
+                contenedor.ApplyTemplate();
+                if (VisualTreeHelper.GetChildrenCount(contenedor) > 0)
+                    return VisualTreeHelper.GetChild(contenedor, 0) as TarjetaJuego;
+            }
+            return null;
+        }
+
         // ================= NAVEGACIÓN =================
 
         // Todos los botones de menú llaman aquí; su Tag dice qué sección abrir
         private void Navegar_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button boton && boton.Tag is string seccion)
+            {
+                if (seccion == "Tienda") CargarTienda();   // vuelve a leer la tabla Juegos (altas nuevas)
                 MostrarSeccion(seccion);
+            }
         }
 
         private void MostrarSeccion(string seccion)
@@ -254,22 +619,13 @@ namespace Catalogo2026
 
         // ================= ACCIONES =================
 
-        // Botón de las tarjetas: "Ver ficha" en Destacados, "Añadir" en la Tienda
+        // Botón "Ver ficha" de las tarjetas de Destacados
+        // (la Tienda usa el componente TarjetaJuego y su evento AgregadoAlCarrito)
         private void TarjetaBoton_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button { Tag: Juego juego }) return;
-
-            if (juego.TextoBoton == "Añadir")
-            {
-                articulosCarrito++;
-                txtCarrito.Text = $"🛒 {articulosCarrito}";
-                txtEstado.Text = $"«{juego.Titulo}» añadido al carrito ({articulosCarrito} artículos).";
-            }
-            else
-            {
-                MessageBox.Show($"{juego.Titulo}\n\nGénero: {juego.Genero}\nPrecio: {juego.Precio}",
-                                "Ficha del juego", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
+            MessageBox.Show($"{juego.Titulo}\n\nGénero: {juego.Genero}\nPrecio: {juego.Precio}",
+                            "Ficha del juego", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         private void Jugar_Click(object sender, RoutedEventArgs e)

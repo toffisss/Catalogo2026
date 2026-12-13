@@ -1,9 +1,10 @@
-<Window x:Class="Catalogo2026.MainWindow"
+﻿<Window x:Class="Catalogo2026.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:Catalogo2026"
+        xmlns:comp="clr-namespace:Catalogo.Componentes;assembly=Catalogo.Componentes"
         mc:Ignorable="d"
         Title="Catálogo de Juegos" Height="640" Width="1040"
         MinHeight="560" MinWidth="900" WindowStartupLocation="CenterScreen">
@@ -136,8 +137,10 @@
 
                 <!-- Zona derecha: carrito, mi perfil y cerrar sesión -->
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <TextBlock x:Name="txtCarrito" Text="🛒 0" VerticalAlignment="Center" Margin="0,0,14,0"
-                               FontWeight="SemiBold" ToolTip="Artículos en el carrito"/>
+                    <Button x:Name="btnCarrito" Style="{StaticResource NavBoton}" Click="AbrirCarrito_Click"
+                            Margin="0,0,10,0" ToolTip="Abrir el carrito">
+                        <TextBlock x:Name="txtCarrito" Text="🛒 0" FontWeight="SemiBold"/>
+                    </Button>
                     <Button x:Name="btnPerfil" Content="👤 mi perfil" Tag="Perfil"
                             Style="{StaticResource NavBoton}" Click="Navegar_Click" Margin="0,0,10,0"/>
                     <Button Content="Cerrar Sesión" Style="{StaticResource BotonAcento}" Click="BtnCerrarSesion_Click"/>
@@ -293,15 +296,84 @@
                     </StackPanel>
                 </ScrollViewer>
 
-                <!-- ===== TIENDA ===== -->
+                <!-- ===== TIENDA (Práctica 4: juegos de MySQL + componente TarjetaJuego + voz) ===== -->
                 <ScrollViewer x:Name="panelTienda" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                     <StackPanel>
                         <TextBlock Text="Tienda" Style="{StaticResource TituloSeccion}"/>
-                        <TextBlock Text="Ofertas y novedades. Añade juegos al carrito." Style="{StaticResource SubtituloSeccion}"/>
-                        <ItemsControl x:Name="icTienda" ItemTemplate="{StaticResource TarjetaJuego}">
+                        <TextBlock Text="Catálogo cargado desde MySQL. Añade juegos al carrito con el botón o con la voz."
+                                   Style="{StaticResource SubtituloSeccion}"/>
+
+                        <!-- Barra de órdenes: se puede escribir o hablar (misma lógica) -->
+                        <Border Background="{DynamicResource PanelBrush}" CornerRadius="8" Padding="10" Margin="0,0,0,6"
+                                BorderBrush="{DynamicResource BordeBrush}" BorderThickness="1">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="🕶 RA Hiro" Margin="8,0,0,0"
+                                        Style="{StaticResource BotonAcento}" Click="BtnRealidadAumentada_Click"
+                                        ToolTip="Ver el juego en realidad aumentada con el marcador Hiro"/>
+                                <Button x:Name="btnGestos" DockPanel.Dock="Right" Content="✋ Gestos" Margin="8,0,0,0"
+                                        Style="{StaticResource BotonAcento}" Click="BtnGestos_Click"
+                                        ToolTip="Controlar el catálogo con la mano (cámara)"/>
+                                <Button x:Name="btnMicro" DockPanel.Dock="Right" Content="🎤 Activar voz" Margin="8,0,0,0"
+                                        Style="{StaticResource BotonAcento}" Click="BtnMicro_Click"
+                                        ToolTip="Escuchar órdenes por el micrófono"/>
+                                <Button x:Name="btnDecir" DockPanel.Dock="Right" Content="🔊 Decir" Margin="8,0,0,0"
+                                        Style="{StaticResource NavBoton}" Click="DecirOrden_Click"
+                                        ToolTip="Probar la voz sin micrófono: la orden escrita se pronuncia y pasa por el reconocedor"/>
+                                <Button DockPanel.Dock="Right" Content="Ejecutar" Margin="8,0,0,0"
+                                        Style="{StaticResource NavBoton}" Click="EjecutarOrden_Click"
+                                        ToolTip="Ejecutar la orden escrita (o pulsa Intro)"/>
+                                <Grid>
+                                    <TextBox x:Name="txtOrden" Padding="6,5" VerticalContentAlignment="Center"
+                                             Background="{DynamicResource FondoBrush}" Foreground="{DynamicResource TextoBrush}"
+                                             CaretBrush="{DynamicResource TextoBrush}" BorderBrush="{DynamicResource BordeBrush}"
+                                             KeyDown="TxtOrden_KeyDown"/>
+                                    <TextBlock IsHitTestVisible="False" Margin="9,0,0,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextoSuaveBrush}"
+                                               Text="Escribe o di: «buscar celeste», «añadir hades dos», «ver carrito», «mostrar todo», «ayuda»">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Text, ElementName=txtOrden}" Value="">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                            </DockPanel>
+                        </Border>
+                        <TextBlock x:Name="txtVozEstado" Margin="2,0,0,14" FontSize="12" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextoSuaveBrush}"
+                                   Text="Voz desactivada. Pulsa «Activar voz» para dar órdenes por el micrófono."/>
+
+                        <TextBlock x:Name="txtTiendaAviso" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,0,0,14"
+                                   Foreground="IndianRed" FontWeight="SemiBold"/>
+
+                        <!-- Un único manejador para todas las tarjetas: los eventos
+                             del componente son enrutados y suben hasta aquí -->
+                        <ItemsControl x:Name="icTienda"
+                                      comp:TarjetaJuego.AgregadoAlCarrito="Tarjeta_AgregadoAlCarrito"
+                                      comp:TarjetaJuego.VerDetalle="Tarjeta_VerDetalle">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <comp:TarjetaJuego JuegoId="{Binding Id}"
+                                                       Titulo="{Binding Titulo}"
+                                                       Plataforma="{Binding Plataforma}"
+                                                       Genero="{Binding Genero}"
+                                                       Precio="{Binding Precio}"
+                                                       Caratula="{Binding Caratula}"
+                                                       EnCarrito="{Binding EnCarrito}"
+                                                       Seleccionada="{Binding Seleccionado}"
+                                                       Fondo="{DynamicResource TarjetaBrush}"
+                                                       ColorTexto="{DynamicResource TextoBrush}"
+                                                       ColorAcento="{DynamicResource AcentoBrush}"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </StackPanel>
                 </ScrollViewer>
@@ -427,6 +499,28 @@
                                 Click="EditarPerfil_Click"/>
                     </StackPanel>
                 </ScrollViewer>
+            
+                <!-- ===== GESTOS (Práctica 4 · UD2): ventana flotante con la cámara =====
+                     Va fuera de los ScrollViewer porque WebView2 se dibuja siempre encima
+                     (no se recorta al hacer scroll). -->
+                <Border x:Name="panelGestos" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                        Margin="0,0,6,6" Width="290" CornerRadius="10" Padding="10"
+                        Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource AcentoBrush}" BorderThickness="1">
+                    <!-- Sin Effect ni transformaciones: no se llevan bien con WebView2 (ventana nativa) -->
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,6">
+                            <Button DockPanel.Dock="Right" Content="✕" Padding="8,2" Style="{StaticResource NavBoton}"
+                                    Click="CerrarGestos_Click" ToolTip="Apagar la cámara"/>
+                            <TextBlock Text="✋ Control por gestos" FontWeight="Bold" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <!-- Aquí se inserta el WebView2 desde el código -->
+                        <Border x:Name="hostGestos" Height="200" CornerRadius="6" Background="Black"/>
+                        <TextBlock x:Name="txtGestoEstado" Margin="0,6,0,4" FontSize="12" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextoSuaveBrush}" Text="Iniciando cámara…"/>
+                        <TextBlock FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource TextoSuaveBrush}"
+                                   Text="✋ siguiente · ☝ anterior · 👍 añadir · 👎 quitar · ✌ carrito · ✊ ver todo · 🤟 leer en voz alta"/>
+                    </StackPanel>
+                </Border>
             </Grid>
         </Grid>
 

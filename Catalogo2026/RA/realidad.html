@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Realidad aumentada · Catálogo</title>
+<!--
+  Práctica 4 · Interfaz natural: REALIDAD AUMENTADA con marcador HIRO.
+  A-Frame + AR.js detectan el marcador Hiro en la webcam y colocan encima la
+  caja del juego en 3D. Se ejecuta dentro del WebView2 de la ventana RA y
+  se comunica con C# con postMessage:
+    página -> C#: {tipo:"listo"} | {tipo:"agregar", id} | {tipo:"marcador", visible}
+    C# -> página: {tipo:"juegos", juegos:[...], indice} | {tipo:"resultado", id, mensaje, enCarrito}
+-->
+<script src="https://cdn.jsdelivr.net/npm/aframe@1.6.0/dist/aframe-master.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@ar-js-org/ar.js@3.4.8/aframe/build/aframe-ar.js"></script>
+<style>
+  html, body { margin: 0; overflow: hidden; font-family: "Segoe UI", sans-serif; }
+  .capa { position: fixed; left: 0; right: 0; z-index: 10; display: flex; align-items: center;
+          gap: 10px; padding: 10px 16px; color: #fff; background: rgba(23, 26, 33, .82); }
+  #arriba { top: 0; }
+  #abajo { bottom: 0; justify-content: center; }
+  #titulo { font-size: 20px; font-weight: 700; }
+  #detalle { color: #9fb3c8; font-size: 14px; }
+  #precio { margin-left: auto; font-size: 20px; font-weight: 700; color: #1A9FFF; }
+  button { border: 0; border-radius: 6px; padding: 9px 16px; font: 600 14px "Segoe UI", sans-serif;
+           color: #fff; background: #2A475E; cursor: pointer; }
+  button:hover { opacity: .85; }
+  #agregar { background: #1A9FFF; min-width: 190px; }
+  #agregar:disabled { background: #2E7D32; cursor: default; opacity: 1; }
+  #estado { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 10;
+            padding: 6px 14px; border-radius: 16px; font-size: 13px; color: #fff; background: #B03A2E; }
+  #estado.visto { background: #2E7D32; }
+  #mensaje { position: fixed; bottom: 70px; left: 50%; transform: translateX(-50%); z-index: 10;
+             padding: 6px 14px; border-radius: 16px; font-size: 13px; color: #fff; background: rgba(0,0,0,.7); display: none; }
+</style>
+</head>
+<body>
+  <div id="arriba" class="capa">
+    <div>
+      <div id="titulo">Cargando…</div>
+      <div id="detalle"></div>
+    </div>
+    <div id="precio"></div>
+  </div>
+  <div id="estado">Enseña el marcador Hiro a la cámara</div>
+  <div id="mensaje"></div>
+  <div id="abajo" class="capa">
+    <button id="anterior" title="Juego anterior">◀</button>
+    <button id="agregar">🛒 Añadir al carrito</button>
+    <button id="siguiente" title="Juego siguiente">▶</button>
+  </div>
+
+  <a-scene embedded vr-mode-ui="enabled: false" xr-mode-ui="enabled: false" renderer="logarithmicDepthBuffer: true; colorManagement: true"
+           arjs="sourceType: webcam; debugUIEnabled: false; detectionMode: mono; cameraParametersUrl: /RA/camera_para.dat;">
+
+    <!-- Todo lo que hay dentro del marcador aparece sobre la hoja Hiro -->
+    <!-- type=pattern + url local (en vez de preset="hiro") para no depender de github.io -->
+    <a-marker id="marcador" type="pattern" url="/RA/patt.hiro" smooth="true" smoothCount="5">
+      <!-- La caja se tumba sobre la hoja (-90 en X) para que la carátula mire a la
+           cámara tanto si la hoja está en la mesa como si se sujeta delante de la webcam.
+           El padre gira sobre la normal del marcador y sube y baja suavemente. -->
+      <a-entity animation="property: rotation; from: 0 -25 0; to: 0 25 0; dir: alternate; loop: true; dur: 2600; easing: easeInOutSine">
+        <a-entity id="caja" rotation="-90 0 0" scale="0.8 0.8 0.8"
+                  animation="property: position; from: 0 0.15 0; to: 0 0.45 0; dir: alternate; loop: true; dur: 1400; easing: easeInOutSine">
+          <!-- Caja del juego: cuerpo oscuro + carátula delante y detrás -->
+          <a-box width="1.04" height="1.36" depth="0.14" color="#1B2838"></a-box>
+          <a-plane id="frontal" width="1" height="1.32" position="0 0 0.071"></a-plane>
+          <a-plane id="trasera" width="1" height="1.32" position="0 0 -0.071" rotation="0 180 0"></a-plane>
+        </a-entity>
+      </a-entity>
+      <!-- Rótulo con título y precio (textura dibujada en un canvas: admite tildes y €) -->
+      <a-plane id="rotulo" width="1.6" height="0.4" position="0 0.05 -1.05" rotation="-90 0 0"></a-plane>
+      <a-ring radius-inner="0.62" radius-outer="0.7" rotation="-90 0 0" color="#1A9FFF"
+              animation="property: scale; from: 1 1 1; to: 1.15 1.15 1.15; dir: alternate; loop: true; dur: 900"></a-ring>
+    </a-marker>
+
+    <a-entity camera></a-entity>
+  </a-scene>
+
+<script>
+  let juegos = [], indice = 0;
+
+  const $ = id => document.getElementById(id);
+  const enviar = obj => window.chrome?.webview?.postMessage(JSON.stringify(obj));
+  const precioTexto = p => p === 0 ? "Gratis" : p.toFixed(2).replace(".", ",") + " €";
+
+  // Mensajes que llegan de C#
+  window.chrome?.webview?.addEventListener("message", ev => {
+    const m = typeof ev.data === "string" ? JSON.parse(ev.data) : ev.data;
+    if (m.tipo === "juegos") {
+      juegos = m.juegos; indice = m.indice ?? 0;
+      mostrar();
+    } else if (m.tipo === "resultado") {
+      const j = juegos.find(x => x.id === m.id);
+      if (j) j.enCarrito = m.enCarrito;
+      avisar(m.mensaje);
+      mostrar();
+    }
+  });
+
+  function mostrar() {
+    const j = juegos[indice];
+    if (!j) return;
+    $("titulo").textContent = j.titulo;
+    $("detalle").textContent = `${j.plataforma} · ${j.genero}`;
+    $("precio").textContent = precioTexto(j.precio);
+    $("agregar").disabled = j.enCarrito;
+    $("agregar").textContent = j.enCarrito ? "✓ En el carrito" : "🛒 Añadir al carrito";
+
+    const src = j.imagen ? `/Imagenes/${j.imagen}` : "";
+    for (const id of ["frontal", "trasera"])
+      $(id).setAttribute("material", src ? `src: url(${src}); side: front` : "color: #34495E");
+    $("rotulo").setAttribute("material", `src: url(${rotulo(j)}); transparent: true`);
+  }
+
+  // Dibuja título y precio en un canvas y lo devuelve como imagen
+  function rotulo(j) {
+    const c = document.createElement("canvas");
+    c.width = 1024; c.height = 256;
+    const g = c.getContext("2d");
+    g.fillStyle = "rgba(23,26,33,0.85)";
+    g.beginPath(); g.roundRect(8, 8, 1008, 240, 40); g.fill();
+    g.fillStyle = "#fff"; g.textAlign = "center";
+    g.font = "bold 84px Segoe UI, sans-serif";
+    g.fillText(j.titulo.length > 22 ? j.titulo.slice(0, 21) + "…" : j.titulo, 512, 115);
+    g.fillStyle = "#1A9FFF"; g.font = "bold 64px Segoe UI, sans-serif";
+    g.fillText(`${precioTexto(j.precio)} · ${j.plataforma}`, 512, 205);
+    return c.toDataURL();
+  }
+
+  function avisar(texto) {
+    const m = $("mensaje");
+    m.textContent = texto; m.style.display = "block";
+    clearTimeout(avisar.t); avisar.t = setTimeout(() => m.style.display = "none", 2500);
+  }
+
+  function mover(paso) {
+    if (!juegos.length) return;
+    indice = (indice + paso + juegos.length) % juegos.length;
+    mostrar();
+  }
+
+  $("anterior").onclick = () => mover(-1);
+  $("siguiente").onclick = () => mover(1);
+  $("agregar").onclick = () => { const j = juegos[indice]; if (j) enviar({ tipo: "agregar", id: j.id }); };
+  document.addEventListener("keydown", e => {
+    if (e.key === "ArrowLeft") mover(-1);
+    if (e.key === "ArrowRight") mover(1);
+    if (e.key === "Enter") $("agregar").click();
+  });
+
+  // Estado del marcador
+  const marcador = $("marcador");
+  marcador.addEventListener("markerFound", () => {
+    $("estado").textContent = "Marcador Hiro detectado"; $("estado").classList.add("visto");
+    enviar({ tipo: "marcador", visible: true });
+  });
+  marcador.addEventListener("markerLost", () => {
+    $("estado").textContent = "Enseña el marcador Hiro a la cámara"; $("estado").classList.remove("visto");
+    enviar({ tipo: "marcador", visible: false });
+  });
+
+  // Si no han cargado las librerías (sin Internet), se avisa
+  window.addEventListener("load", () => {
+    if (!window.AFRAME || !AFRAME.components["arjs"] && !AFRAME.systems["arjs"]) {
+      $("titulo").textContent = "No se han podido cargar A-Frame / AR.js (¿hay Internet?)";
+      enviar({ tipo: "error", texto: "No se han podido cargar A-Frame / AR.js." });
+      return;
+    }
+    enviar({ tipo: "listo" });
+  });
+</script>
+</body>
+</html>
