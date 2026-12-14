@@ -113,6 +113,17 @@ namespace Catalogo2026
             if (carritoAbierto) return;
             MostrarSeccion("Tienda");
 
+            // Si no hay ninguno seleccionado, la primera acción solo selecciona el primero
+            // (así un parpadeo "a ciegas" nunca añade un juego que el usuario no ve marcado)
+            if (JuegoSeleccionado() == null)
+            {
+                SeleccionarJuego(0);
+                string aviso = $"Seleccionado: {JuegoSeleccionado()?.Titulo}. Mira a los lados para cambiar.";
+                txtMiradaEstado.Text = aviso;
+                txtEstado.Text = aviso;
+                return;
+            }
+
             JuegoCatalogo? actual = JuegoSeleccionado();
             string respuesta;
             switch (accion)

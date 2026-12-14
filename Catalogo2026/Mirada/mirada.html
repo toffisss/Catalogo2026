@@ -31,6 +31,7 @@
   #etiqueta { position: absolute; left: 8px; bottom: 8px; padding: 4px 10px; border-radius: 14px;
               background: rgba(0,0,0,.65); color: #fff; font-size: 14px; }
   #barra { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: #1A9FFF; }
+  [hidden] { display: none !important; }   /* si no, display:flex del aviso gana al atributo hidden */
   #aviso { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
            text-align: center; padding: 16px; color: #fff; font-size: 15px; font-weight: 600;
            background: rgba(0,0,0,.55); }
@@ -56,7 +57,8 @@
   const UMBRAL = 0.6;          // 60 % del recorrido calibrado = "está mirando hacia allí"
   const CENTRO = 0.35;         // por debajo de esto se considera que mira al centro
   const PERMANENCIA_MS = 900;  // tiempo que hay que mantener la mirada para que se active
-  const PARPADEO_MIN_MS = 700, PARPADEO_MAX_MS = 2500;   // parpadeo largo (voluntario)
+  const PARPADEO_MIN_MS = 1000, PARPADEO_MAX_MS = 3000;  // parpadeo largo (voluntario), ~1 s
+  const OJOS_CERRADOS = 0.6;   // los DOS ojos por encima de esto (mirar abajo no basta)
   const PAUSA_MS = 800;        // pausa tras cada acción
   const SUAVIZADO = 0.3;       // media móvil exponencial (quita temblor)
 
@@ -92,7 +94,8 @@
     let giro = 0, cabeceo = 0;
     const m = r.facialTransformationMatrixes?.[0]?.data;   // 4x4 por columnas
     if (m) { giro = Math.atan2(m[8], m[10]); cabeceo = -Math.asin(Math.max(-1, Math.min(1, m[9]))); }
-    const parpadeo = (bs(cats, "eyeBlinkLeft") + bs(cats, "eyeBlinkRight")) / 2;
+    // Se toma el ojo MENOS cerrado: un guiño o mirar hacia abajo no cuentan como parpadeo
+    const parpadeo = Math.min(bs(cats, "eyeBlinkLeft"), bs(cats, "eyeBlinkRight"));
     return { h: ojosH + giro * 1.5, v: ojosV + cabeceo * 1.5, parpadeo };
   }
 
@@ -148,7 +151,7 @@
   // ---------- detección de acciones ----------
   function procesar(d, ahora) {
     // Parpadeo largo (con los ojos cerrados no se mira a ningún sitio)
-    if (d.parpadeo > 0.5) {
+    if (d.parpadeo > OJOS_CERRADOS) {
       if (!cerradosDesde) cerradosDesde = ahora;
       const t = ahora - cerradosDesde;
       mostrarEtiqueta(`😑 ojos cerrados ${(t / 1000).toFixed(1)} s`);
