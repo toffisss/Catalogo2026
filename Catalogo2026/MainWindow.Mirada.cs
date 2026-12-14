@@ -113,6 +113,27 @@ namespace Catalogo2026
         }
 
         /// <summary>
+        /// Número de tarjetas por fila en la Tienda (depende del ancho de la ventana):
+        /// se cuentan las que están a la misma altura que la primera.
+        /// </summary>
+        private int ColumnasTienda()
+        {
+            var visibles = JuegosVisibles();
+            if (visibles.Count == 0) return 1;
+            var primera = BuscarTarjeta(visibles[0]);
+            if (primera == null) return 1;
+            double y0 = primera.TranslatePoint(new Point(0, 0), icTienda).Y;
+            int columnas = 0;
+            foreach (var juego in visibles)
+            {
+                var tarjeta = BuscarTarjeta(juego);
+                if (tarjeta == null || Math.Abs(tarjeta.TranslatePoint(new Point(0, 0), icTienda).Y - y0) > 5) break;
+                columnas++;
+            }
+            return Math.Max(1, columnas);
+        }
+
+        /// <summary>
         /// Punto rojo que indica dónde mirar en cada paso de la calibración:
         /// centro de la ventana, borde derecho (por encima del panel) y cabecera.
         /// </summary>
@@ -189,7 +210,12 @@ namespace Catalogo2026
                     respuesta = $"⬅ Anterior: {JuegoSeleccionado()?.Titulo}";
                     break;
                 case "arriba":
-                    respuesta = actual == null ? "No hay ningún juego seleccionado." : "⬆ " + DescribirEnVoz(actual);
+                    SeleccionarJuego(Math.Max(0, indiceSeleccionado - ColumnasTienda()));
+                    respuesta = $"⬆ Fila anterior: {JuegoSeleccionado()?.Titulo}";
+                    break;
+                case "abajo":
+                    SeleccionarJuego(Math.Min(JuegosVisibles().Count - 1, indiceSeleccionado + ColumnasTienda()));
+                    respuesta = $"⬇ Fila siguiente: {JuegoSeleccionado()?.Titulo}";
                     break;
                 case "parpadeo":
                     respuesta = actual == null ? "No hay ningún juego seleccionado." : "😑 " + AgregarPorOrden(actual);

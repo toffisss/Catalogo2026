@@ -60,6 +60,8 @@
   const PARPADEO_MIN_MS = 1000, PARPADEO_MAX_MS = 3000;  // parpadeo largo (voluntario), ~1 s
   const OJOS_CERRADOS = 0.6;   // los DOS ojos por encima de esto (mirar abajo no basta)
   const PAUSA_MS = 800;        // pausa tras cada acción
+  const REPETIR_MS = 1400;     // si se sigue mirando al mismo lado, se repite (avanzar juego a juego)
+  const DERIVA = 0.01;         // el "centro" se reajusta poco a poco (la cabeza se mueve con el tiempo)
   const SUAVIZADO = 0.3;       // media móvil exponencial (quita temblor)
 
   const $ = id => document.getElementById(id);
@@ -148,14 +150,15 @@
     calibracion = { c, ampH, ampV };
     aviso.hidden = true;
     armado = false;   // primero hay que volver a mirar al centro
-    enviar({ tipo: "estado", texto: "Calibrado. Mira a tu derecha (siguiente) o a tu izquierda (anterior), arriba para oír la ficha y cierra los ojos 1 s para añadirlo." });
+    enviar({ tipo: "estado", texto: "Calibrado. Mira a tu derecha/izquierda (juego siguiente/anterior), arriba/abajo (fila anterior/siguiente) y cierra los ojos 1 s para añadirlo. Si sigues mirando a un lado, avanza solo." });
   }
 
   // ---------- detección de acciones ----------
   function procesar(d, ahora) {
     // Parpadeo largo (con los ojos cerrados no se mira a ningún sitio)
     if (d.parpadeo > OJOS_CERRADOS) {
-      if (!cerradosDesde) cerradosDesde = ahora;
+      if (!cerradosDesde) { cerradosDesde = ahora; mirabaAbajo = ultimaNv < -0.4; }
+      if (mirabaAbajo) { mostrarEtiqueta("👁 abajo"); return; }   // no es un parpadeo voluntario
       const t = ahora - cerradosDesde;
       mostrarEtiqueta(`😑 ojos cerrados ${(t / 1000).toFixed(1)} s`);
       barra.style.width = `${Math.min(100, t / PARPADEO_MIN_MS * 100)}%`;
@@ -165,7 +168,7 @@
       const t = ahora - cerradosDesde;
       cerradosDesde = 0;
       barra.style.width = "0";
-      if (t >= PARPADEO_MIN_MS && t <= PARPADEO_MAX_MS && ahora >= bloqueadoHasta) {
+      if (!mirabaAbajo && t >= PARPADEO_MIN_MS && t <= PARPADEO_MAX_MS && ahora >= bloqueadoHasta) {
         disparar("parpadeo", ahora);
         return;
       }
@@ -179,16 +182,30 @@
 
     let zona = null;
     if (nv > UMBRAL && nv > Math.abs(nh)) zona = "arriba";
+    else if (nv < -UMBRAL && -nv > Math.abs(nh)) zona = "abajo";
     else if (nh > UMBRAL) zona = "derecha";
     else if (nh < -UMBRAL) zona = "izquierda";
 
-    const enCentro = Math.abs(nh) < CENTRO && Math.abs(nv) < CENTRO;
-    if (enCentro) armado = true;
+    // Cerca del centro: se reajusta poco a poco el centro calibrado (corrige la deriva
+    // de la postura) y se "rearma". Para rearmar basta con volver al centro en el eje
+    // de la última acción: si la cabeza ha bajado un poco, no se queda bloqueado.
+    if (Math.abs(nh) < 0.5 && Math.abs(nv) < 0.5) {
+      calibracion.c.h += DERIVA * (d.h - calibracion.c.h);
+      calibracion.c.v += DERIVA * (d.v - calibracion.c.v);
+    }
+    const vertical = ultimaAccion === "arriba" || ultimaAccion === "abajo";
+    const ejeAlCentro = vertical ? Math.abs(nv) < CENTRO : Math.abs(nh) < CENTRO;
+    ultimaNv = nv;
+    if (!zona && ejeAlCentro) { armado = true; ultimaAccion = null; }
+
+    // Seguir mirando al mismo lado repite la acción cada REPETIR_MS (avanzar de uno en uno)
+    if (zona && zona === ultimaAccion && ahora - ultimoDisparo >= REPETIR_MS) armado = true;
 
     if (!zona || !armado || ahora < bloqueadoHasta) {
       candidato = null;
       barra.style.width = "0";
-      mostrarEtiqueta(armado ? "👁 centro" : "👁 vuelve a mirar al centro");
+      mostrarEtiqueta(zona && zona === ultimaAccion ? `👁 ${zona} (sigue mirando para repetir)`
+                    : armado ? "👁 centro" : "👁 vuelve a mirar al centro");
       return;
     }
     if (zona !== candidato) { candidato = zona; desde = ahora; }
@@ -198,11 +215,14 @@
     if (t >= PERMANENCIA_MS) disparar(zona, ahora);
   }
 
+  let ultimaAccion = null, ultimoDisparo = 0, ultimaNv = 0, mirabaAbajo = false;
   function disparar(accion, ahora) {
     enviar({ tipo: "mirada", accion });
     bloqueadoHasta = ahora + PAUSA_MS;
     armado = false;
     candidato = null;
+    ultimaAccion = accion;
+    ultimoDisparo = ahora;
     barra.style.width = "0";
   }
 
