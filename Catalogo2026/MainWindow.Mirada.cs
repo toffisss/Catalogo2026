@@ -1,0 +1,142 @@
+using System.Text.Json;
+using System.Windows;
+using Catalogo2026.Modelos;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+
+namespace Catalogo2026
+{
+    /// <summary>
+    /// Interfaz natural por MIRADA (control ocular con la webcam).
+    /// Igual que los gestos: una página web con MediaPipe Face Landmarker
+    /// (Mirada/mirada.html) se ejecuta en un WebView2, detecta hacia dónde mira
+    /// el usuario y manda la acción aquí con postMessage.
+    /// Pensada también como medida de accesibilidad (UD4): se puede usar el
+    /// catálogo sin teclado, sin ratón y sin manos.
+    /// </summary>
+    public partial class MainWindow
+    {
+        private WebView2? webMirada;
+        private bool iniciandoMirada;
+
+        // Mensaje de JavaScript: { tipo: "mirada"|"estado"|"error", accion, texto }
+        private sealed record MensajeMirada(string tipo, string? accion, string? texto);
+
+        private async void BtnMirada_Click(object sender, RoutedEventArgs e)
+        {
+            if (panelMirada.Visibility == Visibility.Visible)
+            {
+                ApagarMirada();
+                return;
+            }
+
+            // La webcam no se comparte bien entre dos páginas: se apagan los gestos
+            if (webGestos != null || panelGestos.Visibility == Visibility.Visible) ApagarGestos();
+
+            MostrarSeccion("Tienda");
+            panelMirada.Visibility = Visibility.Visible;
+            btnMirada.Content = "👁 Apagar mirada";
+            if (indiceSeleccionado < 0) SeleccionarJuego(0);
+
+            if (webMirada != null || iniciandoMirada) return;
+            iniciandoMirada = true;
+            try
+            {
+                txtMiradaEstado.Text = "Iniciando el navegador interno…";
+                var web = await NavegadorIntegrado.CrearAsync(hostMirada, "Mirada/mirada.html", WebMirada_MensajeRecibido);
+                if (panelMirada.Visibility != Visibility.Visible)
+                {
+                    web.Dispose();            // se cerró el panel mientras arrancaba
+                    hostMirada.Child = null;
+                    return;
+                }
+                webMirada = web;
+            }
+            catch (WebView2RuntimeNotFoundException)
+            {
+                txtMiradaEstado.Text = "Falta el runtime de Microsoft Edge WebView2 en este equipo.";
+            }
+            catch (Exception ex)
+            {
+                txtMiradaEstado.Text = "No se ha podido iniciar el control por mirada: " + ex.Message;
+            }
+            finally
+            {
+                iniciandoMirada = false;
+            }
+        }
+
+        private void CerrarMirada_Click(object sender, RoutedEventArgs e) => ApagarMirada();
+
+        private void RecalibrarMirada_Click(object sender, RoutedEventArgs e) =>
+            webMirada?.CoreWebView2?.PostWebMessageAsJson("{\"tipo\":\"recalibrar\"}");
+
+        /// <summary>Cierra el panel y libera la cámara (se destruye el WebView2).</summary>
+        private void ApagarMirada()
+        {
+            panelMirada.Visibility = Visibility.Collapsed;
+            btnMirada.Content = "👁 Mirada";
+            hostMirada.Child = null;
+            webMirada?.Dispose();
+            webMirada = null;
+            SeleccionarJuego(-1);
+        }
+
+        private void WebMirada_MensajeRecibido(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            MensajeMirada? mensaje;
+            try
+            {
+                mensaje = JsonSerializer.Deserialize<MensajeMirada>(e.TryGetWebMessageAsString());
+            }
+            catch (JsonException)
+            {
+                return;
+            }
+            if (mensaje == null) return;
+
+            switch (mensaje.tipo)
+            {
+                case "mirada" when mensaje.accion != null:
+                    EjecutarMirada(mensaje.accion);
+                    break;
+                case "estado":
+                case "error":
+                    txtMiradaEstado.Text = (mensaje.tipo == "error" ? "⚠ " : "") + mensaje.texto;
+                    break;
+            }
+        }
+
+        /// <summary>Traduce una acción de la mirada a una acción del catálogo (las mismas que gestos y voz).</summary>
+        private void EjecutarMirada(string accion)
+        {
+            if (carritoAbierto) return;
+            MostrarSeccion("Tienda");
+
+            JuegoCatalogo? actual = JuegoSeleccionado();
+            string respuesta;
+            switch (accion)
+            {
+                case "derecha":
+                    SeleccionarJuego(indiceSeleccionado + 1);
+                    respuesta = $"➡ Siguiente: {JuegoSeleccionado()?.Titulo}";
+                    break;
+                case "izquierda":
+                    SeleccionarJuego(indiceSeleccionado - 1);
+                    respuesta = $"⬅ Anterior: {JuegoSeleccionado()?.Titulo}";
+                    break;
+                case "arriba":
+                    respuesta = actual == null ? "No hay ningún juego seleccionado." : "⬆ " + DescribirEnVoz(actual);
+                    break;
+                case "parpadeo":
+                    respuesta = actual == null ? "No hay ningún juego seleccionado." : "😑 " + AgregarPorOrden(actual);
+                    break;
+                default:
+                    return;
+            }
+
+            txtMiradaEstado.Text = respuesta;
+            txtEstado.Text = respuesta;
+        }
+    }
+}

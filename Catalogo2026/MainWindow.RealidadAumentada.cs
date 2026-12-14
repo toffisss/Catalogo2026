@@ -20,6 +20,7 @@ namespace Catalogo2026
 
             // La webcam no se comparte bien entre dos páginas: se apagan los gestos
             if (webGestos != null) ApagarGestos();
+            if (webMirada != null) ApagarMirada();
 
             var ventana = new RealidadAumentadaWindow(visibles, indice, AgregarAlCarrito) { Owner = this };
             carritoAbierto = true;   // mientras tanto no se procesan gestos

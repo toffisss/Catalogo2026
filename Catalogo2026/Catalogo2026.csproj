@@ -27,6 +27,7 @@
        Gestos (MediaPipe), RA (A-Frame + AR.js + marcador Hiro) y las carátulas que usa la RA -->
   <ItemGroup>
     <Content Include="Gestos\gestos.html" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Mirada\mirada.html" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="RA\*.*" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Imagenes\*.jpg;Imagenes\*.jpeg;Imagenes\*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

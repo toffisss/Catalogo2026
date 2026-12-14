@@ -95,6 +95,7 @@ namespace Catalogo2026
                 temporizadorCarrusel.Stop();   // al cerrar la ventana, se para
                 voz?.Dispose();                // y se suelta el micrófono
                 webGestos?.Dispose();          // y la cámara
+                webMirada?.Dispose();
             };
         }
 

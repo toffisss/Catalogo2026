@@ -310,6 +310,9 @@
                                 <Button DockPanel.Dock="Right" Content="🕶 RA Hiro" Margin="8,0,0,0"
                                         Style="{StaticResource BotonAcento}" Click="BtnRealidadAumentada_Click"
                                         ToolTip="Ver el juego en realidad aumentada con el marcador Hiro"/>
+                                <Button x:Name="btnMirada" DockPanel.Dock="Right" Content="👁 Mirada" Margin="8,0,0,0"
+                                        Style="{StaticResource BotonAcento}" Click="BtnMirada_Click"
+                                        ToolTip="Controlar el catálogo con la mirada (cámara, sin manos)"/>
                                 <Button x:Name="btnGestos" DockPanel.Dock="Right" Content="✋ Gestos" Margin="8,0,0,0"
                                         Style="{StaticResource BotonAcento}" Click="BtnGestos_Click"
                                         ToolTip="Controlar el catálogo con la mano (cámara)"/>
@@ -519,6 +522,27 @@
                                    Foreground="{DynamicResource TextoSuaveBrush}" Text="Iniciando cámara…"/>
                         <TextBlock FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource TextoSuaveBrush}"
                                    Text="✋ siguiente · ☝ anterior · 👍 añadir · 👎 quitar · ✌ carrito · ✊ ver todo · 🤟 leer en voz alta"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- ===== MIRADA: control ocular con la webcam (misma idea que los gestos) ===== -->
+                <Border x:Name="panelMirada" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                        Margin="0,0,6,6" Width="290" CornerRadius="10" Padding="10"
+                        Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource AcentoBrush}" BorderThickness="1">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,6">
+                            <Button DockPanel.Dock="Right" Content="✕" Padding="8,2" Style="{StaticResource NavBoton}"
+                                    Click="CerrarMirada_Click" ToolTip="Apagar la cámara"/>
+                            <Button DockPanel.Dock="Right" Content="↺ Calibrar" Padding="8,2" Margin="0,0,4,0"
+                                    Style="{StaticResource NavBoton}" Click="RecalibrarMirada_Click"
+                                    ToolTip="Repetir la calibración (centro, derecha, arriba)"/>
+                            <TextBlock Text="👁 Control por mirada" FontWeight="Bold" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <Border x:Name="hostMirada" Height="200" CornerRadius="6" Background="Black"/>
+                        <TextBlock x:Name="txtMiradaEstado" Margin="0,6,0,4" FontSize="12" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextoSuaveBrush}" Text="Iniciando cámara…"/>
+                        <TextBlock FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource TextoSuaveBrush}"
+                                   Text="Mantén la mirada ~1 s: ➡ siguiente · ⬅ anterior · ⬆ leer en voz alta · parpadeo largo (1 s) añadir al carrito. Vuelve al centro entre acciones."/>
                     </StackPanel>
                 </Border>
             </Grid>

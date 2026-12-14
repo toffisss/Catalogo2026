@@ -33,6 +33,9 @@ namespace Catalogo2026
                 return;
             }
 
+            // La webcam no se comparte bien entre dos páginas: se apaga la mirada
+            if (webMirada != null || panelMirada.Visibility == Visibility.Visible) ApagarMirada();
+
             MostrarSeccion("Tienda");
             panelGestos.Visibility = Visibility.Visible;
             btnGestos.Content = "✋ Apagar gestos";
