@@ -554,5 +554,25 @@
             <TextBlock x:Name="txtEstado" Text="Bienvenido al catálogo." FontSize="12"
                        Foreground="{DynamicResource TextoSuaveBrush}"/>
         </Border>
+
+        <!-- ===== MIRADA: punto rojo de referencia para la calibración =====
+             Encima de todo (3 filas) y sin recibir clics. Se mueve desde el código. -->
+        <Grid Grid.RowSpan="3" IsHitTestVisible="False">
+            <StackPanel x:Name="marcaCalibracion" Visibility="Collapsed" HorizontalAlignment="Center"
+                        VerticalAlignment="Center">
+                <Grid Width="44" Height="44" HorizontalAlignment="Center">
+                    <Ellipse x:Name="haloCalibracion" Fill="#55E53935" RenderTransformOrigin="0.5,0.5">
+                        <Ellipse.RenderTransform>
+                            <ScaleTransform x:Name="escalaHalo" ScaleX="1" ScaleY="1"/>
+                        </Ellipse.RenderTransform>
+                    </Ellipse>
+                    <Ellipse Width="22" Height="22" Fill="#E53935" Stroke="White" StrokeThickness="3"/>
+                </Grid>
+                <Border Margin="0,6,0,0" Padding="8,3" CornerRadius="10" Background="#CC000000">
+                    <TextBlock x:Name="txtMarcaCalibracion" Foreground="White" FontWeight="SemiBold"
+                               FontSize="13" Text="Mira aquí"/>
+                </Border>
+            </StackPanel>
+        </Grid>
     </Grid>
 </Window>

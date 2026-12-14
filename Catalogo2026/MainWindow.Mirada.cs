@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Media.Animation;
 using Catalogo2026.Modelos;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
@@ -20,7 +21,7 @@ namespace Catalogo2026
         private bool iniciandoMirada;
 
         // Mensaje de JavaScript: { tipo: "mirada"|"estado"|"error", accion, texto }
-        private sealed record MensajeMirada(string tipo, string? accion, string? texto);
+        private sealed record MensajeMirada(string tipo, string? accion, string? texto, string? paso);
 
         private async void BtnMirada_Click(object sender, RoutedEventArgs e)
         {
@@ -74,6 +75,7 @@ namespace Catalogo2026
         /// <summary>Cierra el panel y libera la cámara (se destruye el WebView2).</summary>
         private void ApagarMirada()
         {
+            MostrarMarcaCalibracion(null);
             panelMirada.Visibility = Visibility.Collapsed;
             btnMirada.Content = "👁 Mirada";
             hostMirada.Child = null;
@@ -100,11 +102,61 @@ namespace Catalogo2026
                 case "mirada" when mensaje.accion != null:
                     EjecutarMirada(mensaje.accion);
                     break;
+                case "calibracion":
+                    MostrarMarcaCalibracion(mensaje.paso);
+                    break;
                 case "estado":
                 case "error":
                     txtMiradaEstado.Text = (mensaje.tipo == "error" ? "⚠ " : "") + mensaje.texto;
                     break;
             }
+        }
+
+        /// <summary>
+        /// Punto rojo que indica dónde mirar en cada paso de la calibración:
+        /// centro de la ventana, borde derecho (por encima del panel) y cabecera.
+        /// </summary>
+        private void MostrarMarcaCalibracion(string? paso)
+        {
+            if (paso is not ("centro" or "derecha" or "arriba"))
+            {
+                marcaCalibracion.Visibility = Visibility.Collapsed;
+                escalaHalo.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty, null);
+                escalaHalo.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleYProperty, null);
+                return;
+            }
+
+            switch (paso)
+            {
+                case "centro":
+                    marcaCalibracion.HorizontalAlignment = HorizontalAlignment.Center;
+                    marcaCalibracion.VerticalAlignment = VerticalAlignment.Center;
+                    marcaCalibracion.Margin = new Thickness(0);
+                    txtMarcaCalibracion.Text = "1/3 · Mira aquí (centro)";
+                    break;
+                case "derecha":
+                    marcaCalibracion.HorizontalAlignment = HorizontalAlignment.Right;
+                    marcaCalibracion.VerticalAlignment = VerticalAlignment.Top;
+                    marcaCalibracion.Margin = new Thickness(0, ActualHeight * 0.25, 12, 0);   // por encima del panel
+                    txtMarcaCalibracion.Text = "2/3 · Mira aquí (tu derecha)";
+                    break;
+                case "arriba":
+                    marcaCalibracion.HorizontalAlignment = HorizontalAlignment.Center;
+                    marcaCalibracion.VerticalAlignment = VerticalAlignment.Top;
+                    marcaCalibracion.Margin = new Thickness(0, 4, 0, 0);
+                    txtMarcaCalibracion.Text = "3/3 · Mira aquí (arriba)";
+                    break;
+            }
+            marcaCalibracion.Visibility = Visibility.Visible;
+
+            // Halo que late para atraer la mirada
+            var latido = new DoubleAnimation(0.7, 1.4, TimeSpan.FromMilliseconds(700))
+            {
+                AutoReverse = true,
+                RepeatBehavior = RepeatBehavior.Forever
+            };
+            escalaHalo.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty, latido);
+            escalaHalo.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleYProperty, latido);
         }
 
         /// <summary>Traduce una acción de la mirada a una acción del catálogo (las mismas que gestos y voz).</summary>

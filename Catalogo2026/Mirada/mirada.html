@@ -101,9 +101,9 @@
 
   // ---------- calibración (centro, derecha, arriba) ----------
   const PASOS = [
-    { clave: "c", texto: "Calibrando 1/3 · Mira al CENTRO de la pantalla" },
-    { clave: "d", texto: "Calibrando 2/3 · Mira a TU DERECHA: el borde derecho de la pantalla (donde está la ✕ de cerrar)" },
-    { clave: "a", texto: "Calibrando 3/3 · Mira ARRIBA, a la cabecera de la ventana" }
+    { clave: "c", paso: "centro", texto: "Calibrando 1/3 · Mira el PUNTO ROJO del centro" },
+    { clave: "d", paso: "derecha", texto: "Calibrando 2/3 · Mira el PUNTO ROJO de tu derecha" },
+    { clave: "a", paso: "arriba", texto: "Calibrando 3/3 · Mira el PUNTO ROJO de arriba" }
   ];
   const ESPERA_MS = 1200, MUESTREO_MS = 1300;
 
@@ -112,6 +112,7 @@
     fase = { paso: 0, inicio: performance.now(), muestras: [], datos: {} };
     mostrarAviso(PASOS[0].texto);
     enviar({ tipo: "estado", texto: PASOS[0].texto });
+    enviar({ tipo: "calibracion", paso: PASOS[0].paso });   // punto rojo en la ventana
   }
 
   function calibrar(d, ahora) {
@@ -130,8 +131,10 @@
     if (fase.paso < PASOS.length) {
       mostrarAviso(PASOS[fase.paso].texto);
       enviar({ tipo: "estado", texto: PASOS[fase.paso].texto });
+      enviar({ tipo: "calibracion", paso: PASOS[fase.paso].paso });
       return;
     }
+    enviar({ tipo: "calibracion", paso: "fin" });
 
     const { c, d: der, a } = fase.datos;
     const ampH = der.h - c.h, ampV = a.v - c.v;
