@@ -31,6 +31,7 @@
 </div>
 
 <script type="module">
+  import { abrirCamara } from "/Comun/camara.js";
   // Versión fijada para que no cambie sola
   const VERSION = "0.10.14";
   const CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}`;
@@ -78,15 +79,15 @@
     }
 
     try {
-      const flujo = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
-      video.srcObject = flujo;
-      await video.play();
+      mostrarAviso("Abriendo la cámara…");
+      const nombre = await abrirCamara(video, texto => enviar({ tipo: "estado", texto }));
       aviso.hidden = true;
-      enviar({ tipo: "estado", texto: "Cámara lista. Haz un gesto con una mano." });
+      enviar({ tipo: "estado", texto: `Cámara lista (${nombre}). Haz un gesto con una mano.` });
       requestAnimationFrame(bucle);
     } catch (e) {
-      mostrarAviso("No hay cámara o se ha denegado el permiso.");
-      enviar({ tipo: "error", texto: "No hay cámara o se ha denegado el permiso." });
+      const texto = e?.message?.startsWith("Ninguna") ? e.message : "No hay cámara o se ha denegado el permiso.";
+      mostrarAviso(texto);
+      enviar({ tipo: "error", texto });
     }
   }
 

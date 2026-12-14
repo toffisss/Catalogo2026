@@ -28,6 +28,7 @@
   <ItemGroup>
     <Content Include="Gestos\gestos.html" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Mirada\mirada.html" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Comun\*.js" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="RA\*.*" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Imagenes\*.jpg;Imagenes\*.jpeg;Imagenes\*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

@@ -11,6 +11,25 @@
     página -> C#: {tipo:"listo"} | {tipo:"agregar", id} | {tipo:"marcador", visible}
     C# -> página: {tipo:"juegos", juegos:[...], indice} | {tipo:"resultado", id, mensaje, enCarrito}
 -->
+<script>
+  // Usa la misma webcam que funcionó en gestos o mirada (guardada en localStorage por
+  // /Comun/camara.js). Evita que AR.js abra una cámara virtual o de infrarrojos que da
+  // imagen negra. Si falla, se vuelve a las restricciones originales.
+  (() => {
+    const md = navigator.mediaDevices;
+    if (!md?.getUserMedia) return;
+    const original = md.getUserMedia.bind(md);
+    md.getUserMedia = c => {
+      let id = null;
+      try { id = localStorage.getItem("catalogo.camara"); } catch { }
+      if (!id || !c?.video) return original(c);
+      const video = typeof c.video === "object" ? { ...c.video } : {};
+      delete video.facingMode;
+      video.deviceId = { exact: id };
+      return original({ ...c, video }).catch(() => original(c));
+    };
+  })();
+</script>
 <script src="https://cdn.jsdelivr.net/npm/aframe@1.6.0/dist/aframe-master.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@ar-js-org/ar.js@3.4.8/aframe/build/aframe-ar.js"></script>
 <style>
