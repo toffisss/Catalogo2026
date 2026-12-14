@@ -542,7 +542,7 @@
                         <TextBlock x:Name="txtMiradaEstado" Margin="0,6,0,4" FontSize="12" TextWrapping="Wrap"
                                    Foreground="{DynamicResource TextoSuaveBrush}" Text="Iniciando cámara…"/>
                         <TextBlock FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource TextoSuaveBrush}"
-                                   Text="Mantén la mirada ~1 s: ➡ / ⬅ juego siguiente / anterior · ⬆ / ⬇ fila anterior / siguiente · ojos cerrados 1 s añadir al carrito. Si sigues mirando a un lado, avanza solo."/>
+                                   Text="Mantén la mirada ~1 s: ➡ / ⬅ juego siguiente / anterior · ⬆ / ⬇ fila anterior / siguiente · ojos cerrados 1 s añadir / quitar del carrito. Si sigues mirando a un lado, avanza solo."/>
                     </StackPanel>
                 </Border>
             </Grid>

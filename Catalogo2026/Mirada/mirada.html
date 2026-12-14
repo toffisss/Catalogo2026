@@ -54,15 +54,15 @@
   const MODELO = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 
   // Ajustes de la interacción
-  const UMBRAL = 0.6;          // 60 % del recorrido calibrado = "está mirando hacia allí"
-  const CENTRO = 0.35;         // por debajo de esto se considera que mira al centro
-  const PERMANENCIA_MS = 900;  // tiempo que hay que mantener la mirada para que se active
+  const UMBRAL = 0.45;         // 45 % del recorrido calibrado = "está mirando hacia allí"
+  const CENTRO = 0.25;         // por debajo de esto se considera que mira al centro
+  const PERMANENCIA_MS = 450;  // tiempo que hay que mantener la mirada para que se active
   const PARPADEO_MIN_MS = 1000, PARPADEO_MAX_MS = 3000;  // parpadeo largo (voluntario), ~1 s
   const OJOS_CERRADOS = 0.6;   // los DOS ojos por encima de esto (mirar abajo no basta)
-  const PAUSA_MS = 800;        // pausa tras cada acción
-  const REPETIR_MS = 1400;     // si se sigue mirando al mismo lado, se repite (avanzar juego a juego)
+  const PAUSA_MS = 350;        // pausa tras cada acción
+  const REPETIR_MS = 650;      // si se sigue mirando al mismo lado, se repite (avanzar juego a juego)
   const DERIVA = 0.01;         // el "centro" se reajusta poco a poco (la cabeza se mueve con el tiempo)
-  const SUAVIZADO = 0.3;       // media móvil exponencial (quita temblor)
+  const SUAVIZADO = 0.5;       // media móvil exponencial (más alto = responde antes)
 
   const $ = id => document.getElementById(id);
   const video = $("video"), lienzo = $("lienzo"), ctx = lienzo.getContext("2d");
@@ -98,16 +98,19 @@
     if (m) { giro = Math.atan2(m[8], m[10]); cabeceo = -Math.asin(Math.max(-1, Math.min(1, m[9]))); }
     // Se toma el ojo MENOS cerrado: un guiño o mirar hacia abajo no cuentan como parpadeo
     const parpadeo = Math.min(bs(cats, "eyeBlinkLeft"), bs(cats, "eyeBlinkRight"));
-    return { h: ojosH + giro * 1.5, v: ojosV + cabeceo * 1.5, parpadeo };
+    // La cabeza pesa más que los ojos: con webcam, los giros se detectan mucho mejor
+    return { h: ojosH + giro * 3, v: ojosV + cabeceo * 3, parpadeo };
   }
 
   // ---------- calibración (centro, derecha, arriba) ----------
   const PASOS = [
-    { clave: "c", paso: "centro", texto: "Calibrando 1/3 · Mira el PUNTO ROJO del centro" },
-    { clave: "d", paso: "derecha", texto: "Calibrando 2/3 · Mira el PUNTO ROJO de tu derecha" },
-    { clave: "a", paso: "arriba", texto: "Calibrando 3/3 · Mira el PUNTO ROJO de arriba" }
+    { clave: "c", paso: "centro", texto: "Calibrando 1/5 · Mira el PUNTO ROJO del centro" },
+    { clave: "d", paso: "derecha", texto: "Calibrando 2/5 · Gira hacia el PUNTO ROJO de tu derecha" },
+    { clave: "i", paso: "izquierda", texto: "Calibrando 3/5 · Gira hacia el PUNTO ROJO de tu izquierda" },
+    { clave: "a", paso: "arriba", texto: "Calibrando 4/5 · Mira el PUNTO ROJO de arriba" },
+    { clave: "b", paso: "abajo", texto: "Calibrando 5/5 · Mira el PUNTO ROJO de abajo" }
   ];
-  const ESPERA_MS = 1200, MUESTREO_MS = 1300;
+  const ESPERA_MS = 800, MUESTREO_MS = 900;
 
   function empezarCalibracion() {
     calibracion = null;
@@ -138,19 +141,21 @@
     }
     enviar({ tipo: "calibracion", paso: "fin" });
 
-    const { c, d: der, a } = fase.datos;
-    const ampH = der.h - c.h, ampV = a.v - c.v;
+    // Recorrido de cada lado por separado (girar a un lado suele costar más que al otro)
+    const { c, d: der, i: izq, a, b } = fase.datos;
+    const ampD = der.h - c.h, ampI = izq.h - c.h, ampA = a.v - c.v, ampB = b.v - c.v;
     fase = null; barra.style.width = "0";
-    if (Math.abs(ampH) < 0.05 || Math.abs(ampV) < 0.03) {
+    const opuestos = Math.sign(ampD) !== Math.sign(ampI) && Math.sign(ampA) !== Math.sign(ampB);
+    if (!opuestos || Math.min(Math.abs(ampD), Math.abs(ampI)) < 0.05 || Math.min(Math.abs(ampA), Math.abs(ampB)) < 0.03) {
       mostrarAviso("No se ha notado el movimiento. Gira un poco la cabeza al mirar. Repitiendo…");
       enviar({ tipo: "error", texto: "Calibración fallida: mueve un poco más la cabeza y los ojos. Se repite." });
       setTimeout(empezarCalibracion, 2000);
       return;
     }
-    calibracion = { c, ampH, ampV };
+    calibracion = { c, ampD, ampI, ampA, ampB };
     aviso.hidden = true;
     armado = false;   // primero hay que volver a mirar al centro
-    enviar({ tipo: "estado", texto: "Calibrado. Mira a tu derecha/izquierda (juego siguiente/anterior), arriba/abajo (fila anterior/siguiente) y cierra los ojos 1 s para añadirlo. Si sigues mirando a un lado, avanza solo." });
+    enviar({ tipo: "estado", texto: "Calibrado. Mira a tu derecha/izquierda (juego siguiente/anterior), arriba/abajo (fila anterior/siguiente) y cierra los ojos 1 s para añadirlo o quitarlo del carrito. Si sigues mirando a un lado, avanza solo." });
   }
 
   // ---------- detección de acciones ----------
@@ -174,9 +179,12 @@
       }
     }
 
-    // Dirección normalizada: 0 = centro, 1 = lo que se miró al calibrar
-    const nh = (d.h - calibracion.c.h) / calibracion.ampH;
-    const nv = (d.v - calibracion.c.v) / calibracion.ampV;
+    // Normalizado: +1 = como al calibrar la derecha / arriba, -1 = izquierda / abajo
+    const dh = d.h - calibracion.c.h, dv = d.v - calibracion.c.v;
+    const nh = Math.sign(dh) === Math.sign(calibracion.ampD) ? Math.abs(dh / calibracion.ampD)
+             : -Math.abs(dh / calibracion.ampI);
+    const nv = Math.sign(dv) === Math.sign(calibracion.ampA) ? Math.abs(dv / calibracion.ampA)
+             : -Math.abs(dv / calibracion.ampB);
     punto.style.left = `${50 + Math.max(-1.5, Math.min(1.5, nh)) * 30}%`;
     punto.style.top = `${50 - Math.max(-1.5, Math.min(1.5, nv)) * 30}%`;
 
@@ -199,7 +207,11 @@
     if (!zona && ejeAlCentro) { armado = true; ultimaAccion = null; }
 
     // Seguir mirando al mismo lado repite la acción cada REPETIR_MS (avanzar de uno en uno)
-    if (zona && zona === ultimaAccion && ahora - ultimoDisparo >= REPETIR_MS) armado = true;
+    if (zona && zona === ultimaAccion && ahora - ultimoDisparo >= REPETIR_MS) {
+      mostrarEtiqueta(`👁 ${zona} ↻`);
+      disparar(zona, ahora);
+      return;
+    }
 
     if (!zona || !armado || ahora < bloqueadoHasta) {
       candidato = null;

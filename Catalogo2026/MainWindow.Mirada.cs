@@ -139,7 +139,7 @@ namespace Catalogo2026
         /// </summary>
         private void MostrarMarcaCalibracion(string? paso)
         {
-            if (paso is not ("centro" or "derecha" or "arriba"))
+            if (paso is not ("centro" or "derecha" or "izquierda" or "arriba" or "abajo"))
             {
                 marcaCalibracion.Visibility = Visibility.Collapsed;
                 escalaHalo.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty, null);
@@ -153,19 +153,31 @@ namespace Catalogo2026
                     marcaCalibracion.HorizontalAlignment = HorizontalAlignment.Center;
                     marcaCalibracion.VerticalAlignment = VerticalAlignment.Center;
                     marcaCalibracion.Margin = new Thickness(0);
-                    txtMarcaCalibracion.Text = "1/3 · Mira aquí (centro)";
+                    txtMarcaCalibracion.Text = "1/5 · Mira aquí (centro)";
                     break;
                 case "derecha":
                     marcaCalibracion.HorizontalAlignment = HorizontalAlignment.Right;
                     marcaCalibracion.VerticalAlignment = VerticalAlignment.Top;
                     marcaCalibracion.Margin = new Thickness(0, ActualHeight * 0.25, 12, 0);   // por encima del panel
-                    txtMarcaCalibracion.Text = "2/3 · Mira aquí (tu derecha)";
+                    txtMarcaCalibracion.Text = "2/5 · Gira hacia aquí (tu derecha)";
+                    break;
+                case "izquierda":
+                    marcaCalibracion.HorizontalAlignment = HorizontalAlignment.Left;
+                    marcaCalibracion.VerticalAlignment = VerticalAlignment.Top;
+                    marcaCalibracion.Margin = new Thickness(12, ActualHeight * 0.25, 0, 0);
+                    txtMarcaCalibracion.Text = "3/5 · Gira hacia aquí (tu izquierda)";
                     break;
                 case "arriba":
                     marcaCalibracion.HorizontalAlignment = HorizontalAlignment.Center;
                     marcaCalibracion.VerticalAlignment = VerticalAlignment.Top;
                     marcaCalibracion.Margin = new Thickness(0, 4, 0, 0);
-                    txtMarcaCalibracion.Text = "3/3 · Mira aquí (arriba)";
+                    txtMarcaCalibracion.Text = "4/5 · Mira aquí (arriba)";
+                    break;
+                case "abajo":
+                    marcaCalibracion.HorizontalAlignment = HorizontalAlignment.Center;
+                    marcaCalibracion.VerticalAlignment = VerticalAlignment.Bottom;
+                    marcaCalibracion.Margin = new Thickness(0, 0, 0, 30);   // encima de la barra de estado
+                    txtMarcaCalibracion.Text = "5/5 · Mira aquí (abajo)";
                     break;
             }
             marcaCalibracion.Visibility = Visibility.Visible;
@@ -218,7 +230,9 @@ namespace Catalogo2026
                     respuesta = $"⬇ Fila siguiente: {JuegoSeleccionado()?.Titulo}";
                     break;
                 case "parpadeo":
-                    respuesta = actual == null ? "No hay ningún juego seleccionado." : "😑 " + AgregarPorOrden(actual);
+                    // Ojos cerrados 1 s: añade el juego; si ya estaba en el carrito, lo quita
+                    respuesta = actual == null ? "No hay ningún juego seleccionado."
+                              : "😑 " + (actual.EnCarrito ? QuitarDelCarrito(actual) : AgregarPorOrden(actual));
                     break;
                 default:
                     return;
